@@ -5,10 +5,22 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "vite build",
+    "build": "vite build && node copy-docs.mjs",
     "preview": "vite preview --host 0.0.0.0",
     "test": "playwright test"
   },
-  "dependencies": {"react": "^19.0.0", "react-dom": "^19.0.0", "lucide-react": "^0.468.0"},
-  "devDependencies": {"vite": "^6.3.0", "@vitejs/plugin-react": "^4.4.0", "vite-plugin-pwa": "^1.0.0", "@playwright/test": "^1.51.0"}
+  "dependencies": {
+    "@fontsource/be-vietnam-pro": "^6.0.1",
+    "lucide-react": "^0.468.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "swagger-ui-dist": "^5.36.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.51.0",
+    "@vitejs/plugin-react": "^4.4.0",
+    "prettier": "^3.10.3",
+    "vite": "^6.3.0",
+    "vite-plugin-pwa": "^1.0.0"
+  }
 }

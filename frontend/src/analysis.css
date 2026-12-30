@@ -1,0 +1,66 @@
+.photo-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px;
+  isolation: isolate;
+  background: #f3f5f4;
+}
+.photo-frame .preview-image {
+  display: block;
+  height: clamp(250px, 48vh, 480px);
+  width: 100%;
+  object-fit: contain;
+  image-orientation: from-image;
+}
+@media (max-width: 800px) {
+  .photo-frame .preview-image {
+    height: clamp(175px, 32dvh, 350px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .scanning {
+    animation: frame-focus 3s ease-out;
+  }
+  .scanning::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 2px;
+    background: #78ffb2;
+    box-shadow:
+      0 0 7px #14c879,
+      0 -10px 22px 6px #43ff8055;
+    opacity: 0;
+    animation: sweep-once 3000ms linear;
+  }
+  @keyframes frame-focus {
+    0% {
+      box-shadow: 0 0 0 transparent;
+    }
+    8.333%,
+    78.333% {
+      box-shadow: 0 0 0 3px #35a364;
+    }
+    100% {
+      box-shadow: none;
+    }
+  }
+  @keyframes sweep-once {
+    0%,
+    8.333% {
+      opacity: 0;
+      top: 0;
+    }
+    10% {
+      opacity: 1;
+    }
+    78.333% {
+      top: 96%;
+      opacity: 1;
+    }
+    100% {
+      top: 99%;
+      opacity: 0;
+    }
+  }
+}

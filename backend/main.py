@@ -1,145 +1,148 @@
-"""Stateless image prediction API. Images live only for the duration of a request."""
+"""TomatoCare modular monolith. Start with one uvicorn worker."""
 
-import io
+import asyncio
 import logging
 import os
-import threading
-import warnings
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
+from threading import Lock
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
-from fastapi.middleware.cors import CORSMiddleware
-from PIL import Image, ImageOps, UnidentifiedImageError
-from starlette.concurrency import run_in_threadpool
-from starlette.responses import JSONResponse
+from fastapi import FastAPI, HTTPException, Request, Response, UploadFile
 
-from tomatocare.inference import load_predictor
-
-MAX_BYTES = 10 * 1024 * 1024
-Image.MAX_IMAGE_PIXELS = 20_000_000
-logger = logging.getLogger(__name__)
+from . import garden
+from .m2 import IDENTITY, M2, decode_image, read_photo
+from .m2 import MAX_BYTES as MAX_BYTES
+from .schema import ApiResponse, Health, Model, Prediction, envelope
+from .web import Reviews, configure, finish
 
 
-class BodyLimitMiddleware:
-    """Bound multipart parsing as well as the final uploaded file size."""
-    def __init__(self, app):
-        self.app = app
-
-    async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or scope["method"] != "POST":
-            return await self.app(scope, receive, send)
-        maximum = MAX_BYTES + 64 * 1024
-        headers = dict(scope.get("headers", []))
-        try:
-            if int(headers.get(b"content-length", b"0")) > maximum:
-                return await JSONResponse({"detail": "Image exceeds the 10 MB limit"}, status_code=413)(scope, receive, send)
-        except ValueError:
-            return await JSONResponse({"detail": "Invalid Content-Length"}, status_code=400)(scope, receive, send)
-        total = 0
-        exceeded = False
-        async def bounded_receive():
-            nonlocal total, exceeded
-            message = await receive()
-            if message["type"] == "http.request":
-                total += len(message.get("body", b""))
-                if total > maximum:
-                    exceeded = True
-                    # FastAPI may catch this while parsing; bounded_send replaces that response.
-                    raise HTTPException(413, "Image exceeds the 10 MB limit")
-            return message
-        async def bounded_send(message):
-            if exceeded and message["type"] == "http.response.start":
-                message = {**message, "status": 413, "headers": [(b"content-type", b"application/json"), (b"cache-control", b"no-store")]}
-            if exceeded and message["type"] == "http.response.body":
-                message = {**message, "body": b'{"detail":"Image exceeds the 10 MB limit"}', "more_body": False}
-            await send(message)
-        await self.app(scope, bounded_receive, bounded_send)
-
-
-def decode_image(payload):
-    try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", Image.DecompressionBombWarning)
-            with Image.open(io.BytesIO(payload)) as original:
-                if original.format not in ("JPEG", "PNG"):
-                    raise ValueError("Only valid JPG and PNG images are accepted")
-                if original.width * original.height > Image.MAX_IMAGE_PIXELS:
-                    raise ValueError("Image dimensions exceed the safe 20 megapixel limit")
-                original.load()
-                return ImageOps.exif_transpose(original).convert("RGB")
-    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
-        raise HTTPException(422, f"Invalid image: {exc}") from exc
-
-
-def create_app(predictor_factory=load_predictor):
+def create_app(predictor_factory=M2):
     @asynccontextmanager
     async def lifespan(app):
+        garden.setup(app)
         app.state.predictor = None
-        app.state.model_error = None
         try:
-            app.state.predictor = await run_in_threadpool(predictor_factory)
-        except Exception as exc:
-            app.state.model_error = str(exc)
-            logger.error("Model initialization failed: %s", exc)
-        yield
+            app.state.predictor = predictor_factory()
+        except Exception:
+            logging.warning("M2 unavailable. Check mounted artifacts and hashes.")
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            app.state.pool = pool
+            yield
         app.state.predictor = None
+        app.state.engine.dispose()
 
-    app = FastAPI(title="TomatoCare", version="0.3.0", lifespan=lifespan)
-    origins = [item.strip() for item in os.getenv("CORS_ORIGINS", "").split(",") if item.strip()]
-    if "*" in origins:
-        raise ValueError("Set explicit CORS_ORIGINS; wildcard origins are not supported")
-    app.add_middleware(BodyLimitMiddleware)
-    app.add_middleware(CORSMiddleware, allow_origins=origins, allow_credentials=False,
-                       allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
-    admission = threading.Lock()
+    app = FastAPI(
+        title="TomatoCare",
+        version="1.0.0",
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+    )
+    configure(app)
+    admission = Lock()
+    reviews = Reviews()
 
-    @app.middleware("http")
-    async def private_responses(request, call_next):
-        response = await call_next(request)
-        response.headers["Cache-Control"] = "no-store"
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        return response
-
-    @app.get("/health")
-    async def health():
+    def ready():
         if app.state.predictor is None:
-            return JSONResponse({"status": "unavailable", "detail": app.state.model_error or "Model initializing"}, status_code=503)
-        engine = app.state.predictor.engine
-        return {"status": "ready", "model_identifier": engine.identifier,
-                "runtime": os.getenv("INFERENCE_RUNTIME", "onnx"),
-                "profile": getattr(engine, "profile", None),
-                "metadata_source": getattr(engine, "metadata_source", None)}
+            raise HTTPException(503)
+        return app.state.predictor
 
-    @app.post("/predict")
-    async def predict(file: UploadFile = File(...)):
+    @app.get(
+        "/api/v1/health",
+        response_model=ApiResponse[Health],
+        operation_id="checkHealth",
+        tags=["System"],
+    )
+    def health(request: Request):
+        ready()
+        return envelope(request, {"status": "ready"})
+
+    @app.get(
+        "/api/v1/model/info",
+        response_model=ApiResponse[Model],
+        operation_id="getModelInfo",
+        tags=["Model"],
+    )
+    def info(request: Request):
+        return envelope(request, ready().info)
+
+    def run(predictor, raw):
+        with decode_image(raw) as image:
+            return predictor.predict(image)
+
+    async def infer(file):
+        raw = read_photo(file)
+        predictor = ready()
+        if not admission.acquire(False):
+            raise HTTPException(429)
         try:
-            if file.content_type not in ("image/jpeg", "image/png") or not (file.filename or "").lower().endswith((".jpg", ".jpeg", ".png")):
-                raise HTTPException(415, "Choose a JPG or PNG image")
-            if app.state.predictor is None:
-                raise HTTPException(503, app.state.model_error or "Model is not ready; retry shortly")
-            if not admission.acquire(blocking=False):
-                raise HTTPException(429, "The prediction service is busy. Please try again shortly.")
-            try:
-                payload = await file.read(MAX_BYTES + 1)
-                if not payload:
-                    raise HTTPException(422, "The image file is empty")
-                if len(payload) > MAX_BYTES:
-                    raise HTTPException(413, "Image exceeds the 10 MB limit")
-                image = await run_in_threadpool(decode_image, payload)
-                try:
-                    return await run_in_threadpool(app.state.predictor.predict, image)
-                finally:
-                    image.close()
-            except HTTPException:
-                raise
-            except Exception as exc:
-                logger.exception("Inference failed")
-                raise HTTPException(503, "Prediction failed; please retry or contact the service maintainer") from exc
-            finally:
-                admission.release()
-        finally:
-            await file.close()
+            task = app.state.pool.submit(run, predictor, raw)
+        except Exception:
+            admission.release()
+            raise HTTPException(503) from None
+        task.add_done_callback(lambda _: admission.release())
+        try:
+            result = await asyncio.wait_for(
+                asyncio.wrap_future(task), float(os.getenv("INFERENCE_TIMEOUT", "25"))
+            )
+            return raw, result
+        except HTTPException:
+            raise
+        except Exception:
+            raise HTTPException(503) from None
 
+    @app.post(
+        "/api/v1/predict",
+        response_model=ApiResponse[Prediction],
+        operation_id="predictLeaf",
+        tags=["Inference"],
+    )
+    async def predict(request: Request, response: Response, file: UploadFile):
+        """JPEG hoặc PNG ≤ 10 MiB. Không lưu ảnh. Điểm ≥ ngưỡng mới trả OK. Ảnh ngoài phạm vi vẫn có thể đạt điểm cao."""
+        raw, result = await infer(file)
+        response.headers["X-Review-Token"] = reviews.issue(
+            request.state.sid, raw, result
+        )
+        return envelope(request, result)
+
+    @app.get("/health", include_in_schema=False)
+    def legacy_health():
+        engine = getattr(ready(), "engine", None)
+        return dict(
+            status="ready",
+            model_identifier=getattr(engine, "identifier", IDENTITY["version"]),
+            runtime="onnx",
+            profile=getattr(engine, "profile", "M2"),
+            metadata_source=getattr(engine, "metadata_source", "policy"),
+        )
+
+    @app.post("/predict", include_in_schema=False)
+    async def legacy_predict(file: UploadFile):
+        _, result = await infer(file)
+        return {
+            **{
+                k: result[k]
+                for k in (
+                    "predicted_class",
+                    "confidence",
+                    "probabilities",
+                    "inference_ms",
+                )
+            },
+            "model_identifier": result.get("model_identifier", IDENTITY["version"]),
+        }
+
+    garden.routes(app, reviews)
+    from fastapi.responses import RedirectResponse
+
+    @app.get("/lab", include_in_schema=False)
+    @app.get("/ai-lab", include_in_schema=False)
+    @app.get("/lab/{rest:path}", include_in_schema=False)
+    @app.get("/ai-lab/{rest:path}", include_in_schema=False)
+    def old_page(rest: str = ""):
+        return RedirectResponse("/", status_code=302)
+
+    finish(app)
     return app
 
 

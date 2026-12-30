@@ -1,9 +1,17 @@
-FROM python:3.12-slim
+FROM node:22-bookworm-slim AS ui
+WORKDIR /ui
+COPY frontend/package*.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend/ .
+RUN npm run build
+
+FROM python:3.13-slim
 WORKDIR /app
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 CPU_THREADS=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 INFERENCE_RUNTIME=onnx ONNX_PROFILE=default ONNX_FILENAME=best_unireplknet_a.onnx HF_HOME=/tmp/huggingface
-COPY backend/requirements.txt /app/backend/requirements.txt
-RUN pip install --no-cache-dir -r /app/backend/requirements.txt
-COPY backend /app/backend
-COPY tomatocare /app/tomatocare
-# One worker: one model/session. No dataset, weights, secrets or training dependencies.
-CMD ["sh", "-c", "uvicorn backend.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1"]
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 MODEL_PATH=/models/candidate.onnx POLICY_PATH=/models/policy.json DATA_DIR=/state
+COPY backend/requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt && mkdir /state && chown 10001 /state
+COPY backend/ backend/
+COPY --from=ui /ui/dist frontend/dist
+USER 10001
+EXPOSE 8000
+CMD ["sh","-c","exec uvicorn backend.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1 --no-access-log"]

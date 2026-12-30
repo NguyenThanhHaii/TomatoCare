@@ -1,47 +1,89 @@
-import { CLASS_NAMES } from './diseases';
-
+import { CLASS_NAMES } from "./diseases";
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
-
+export const base =
+  (import.meta.env.VITE_API_URL || "").trim().replace(/\/$/, "") + "/api/v1";
 export function validateFile(file) {
-  if (!file || !['image/jpeg', 'image/png'].includes(file.type) || !/\.(jpe?g|png)$/i.test(file.name)) {
-    throw new Error('Choose a JPG or PNG image. HEIC and other formats are not supported.');
-  }
-  if (file.size > MAX_FILE_BYTES) throw new Error('This image exceeds 10 MB. Please choose a smaller image.');
-  if (!file.size) throw new Error('This file is empty. Please choose another image.');
+  if (
+    !file ||
+    !["image/jpeg", "image/png"].includes(file.type) ||
+    !/\.(jpe?g|png)$/i.test(file.name)
+  )
+    throw Error("Vui lòng chọn ảnh JPG hoặc PNG.");
+  if (!file.size || file.size > MAX_FILE_BYTES)
+    throw Error("Ảnh phải có dữ liệu và không vượt quá 10 MiB.");
 }
-
-export function validatePrediction(data) {
-  const probabilities = data?.probabilities;
-  if (!probabilities || Object.keys(probabilities).length !== 4 ||
-      !CLASS_NAMES.every(name => Number.isFinite(probabilities[name]) && probabilities[name] >= 0 && probabilities[name] <= 1) ||
-      !CLASS_NAMES.includes(data.predicted_class) || !Number.isFinite(data.confidence) ||
-      Math.abs(Object.values(probabilities).reduce((a, b) => a + b, 0) - 1) > 0.001 ||
-      Math.abs(data.confidence - probabilities[data.predicted_class]) > 0.00001 ||
-      data.confidence < Math.max(...Object.values(probabilities)) - 0.00001 ||
-      typeof data.model_identifier !== 'string' || !data.model_identifier) {
-    throw new Error('The server returned an invalid prediction. Please try again.');
-  }
-  return data;
+export function validatePrediction(d) {
+  const p = d?.probabilities,
+    t = d?.threshold,
+    c = d?.confidence;
+  if (
+    !p ||
+    Object.keys(p).length !== 4 ||
+    !CLASS_NAMES.every(
+      (k) => Number.isFinite(p[k]) && p[k] >= 0 && p[k] <= 1,
+    ) ||
+    Math.abs(Object.values(p).reduce((a, b) => a + b, 0) - 1) > 1e-5 ||
+    c !== Math.max(...Object.values(p)) ||
+    p[d.predicted_class] !== c ||
+    !(t === null || (Number.isFinite(t) && t >= 0 && t <= 1)) ||
+    d.prediction_status !== (t !== null && c >= t ? "OK" : "UNCERTAIN") ||
+    d.model?.name !== "UniRepLKNet-A" ||
+    !d.model?.version?.trim() ||
+    !Number.isFinite(d.inference_ms) ||
+    d.inference_ms < 0
+  )
+    throw Error("Kết quả không hợp lệ. Hãy thử lại.");
+  return d;
 }
-
+export async function api(path, method = "GET", body, signal) {
+  const json = body && !(body instanceof FormData);
+  let r;
+  try {
+    r = await fetch(base + path, {
+      method,
+      credentials: "include",
+      cache: "no-store",
+      signal: signal || AbortSignal.timeout(30000),
+      headers: json ? { "Content-Type": "application/json" } : {},
+      body: json ? JSON.stringify(body) : body,
+    });
+  } catch {
+    throw Error("Không thể kết nối. Vui lòng thử lại.");
+  }
+  if (r.status === 204) return {};
+  const b = await r.json().catch(() => null);
+  if (!r.ok) {
+    const fileError =
+      [400, 413, 415, 422].includes(r.status) ||
+      ["INVALID_IMAGE", "FILE_TOO_LARGE", "UNSUPPORTED_MEDIA_TYPE"].includes(
+        b?.code,
+      );
+    const reason =
+      r.status === 429
+        ? "Dịch vụ đang bận."
+        : r.status >= 500
+          ? "Dịch vụ tạm thời không khả dụng."
+          : (b?.code && b?.detail) || "Yêu cầu không thành công.";
+    throw Object.assign(Error(reason), {
+      status: r.status,
+      fileError,
+      code: b?.code,
+    });
+  }
+  if (
+    !b?.message ||
+    !("data" in b) ||
+    b.meta?.api_version !== "v1" ||
+    !b.meta.timestamp?.endsWith("Z") ||
+    !b.meta.request_id ||
+    b.meta.request_id !== r.headers.get("X-Request-ID")
+  )
+    throw Error("Phản hồi không hợp lệ.");
+  return { ...b, ticket: r.headers.get("X-Review-Token") };
+}
 export async function predict(file, signal) {
-  const base = (import.meta.env.VITE_API_URL || '').trim().replace(/\/$/, '');
-  if (!base) throw new Error('The prediction service is not configured. Set VITE_API_URL and rebuild the frontend.');
-  if (!navigator.onLine) throw new Error('An Internet connection is required for AI analysis. Reconnect and try again.');
   const form = new FormData();
-  form.append('file', file);
-  let response;
-  try { response = await fetch(`${base}/predict`, { method: 'POST', body: form, signal, cache: 'no-store' }); }
-  catch (error) {
-    if (error.name === 'AbortError') throw error;
-    throw new Error('Could not reach the prediction service. A free server may be waking up; please try again shortly.');
-  }
-  let data;
-  try { data = await response.json(); }
-  catch {
-    if ([502, 503, 504].includes(response.status)) throw new Error('The prediction service may be starting or temporarily unavailable. Please wait a moment and try again.');
-    throw new Error('The prediction service returned an unreadable response. Please try again.');
-  }
-  if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Analysis failed. Please try again.');
-  return validatePrediction(data);
+  form.append("file", file);
+  const { data, ticket } = await api("/predict", "POST", form, signal);
+  return { ...validatePrediction(data), ticket };
 }

@@ -1,107 +1,427 @@
-import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, BookOpen, Camera, Check, CirclePlus, Image as ImageIcon, Info, Menu, Share2, X } from 'lucide-react';
-import { predict, validateFile } from './api';
-import { CLASS_NAMES, DISEASES } from './diseases';
-import { LeafIllustration, LeafMark } from './Leaves';
+import { useEffect, useRef, useState } from "react";
+import {
+  ArrowRight,
+  Camera,
+  Image as ImageIcon,
+  BookOpen,
+  Sprout,
+  History,
+  ScanLine,
+  ShieldCheck,
+  RefreshCw,
+} from "lucide-react";
+import { LeafIllustration, LeafMark } from "./Leaves";
+import { api, predict, validateFile } from "./api";
+import { CLASS_NAMES, title, percent } from "./diseases";
+import { Garden, Review, Library, useLoad } from "./Garden";
+import { useCamera, CameraPanel } from "./Camera";
+import { useAnalysis, Progress, Frame } from "./analysis";
 
+const nav = [
+  ["upload", "Nhận diện", ScanLine],
+  ["plants", "Cây của tôi", Sprout],
+  ["history", "Lịch sử", History],
+  ["library", "Thư viện", BookOpen],
+];
+
+export function Scores({ data }) {
+  const uncertain = data.prediction_status === "UNCERTAIN";
+  return (
+    <div className="predictions-card">
+      <h2>Điểm của bốn lớp</h2>
+      <ul>
+        {[...CLASS_NAMES]
+          .sort((a, b) => data.probabilities[b] - data.probabilities[a])
+          .map((k, i) => (
+            <li key={k}>
+              <span>{title(k)}</span>
+              <div className="probability-track">
+                <span
+                  className={"probability-fill color-" + i}
+                  style={{ width: 100 * data.probabilities[k] + "%" }}
+                />
+              </div>
+              <b>{percent(data.probabilities[k])}</b>
+            </li>
+          ))}
+      </ul>
+      <details className="model-info">
+        <summary>Thông tin mô hình</summary>
+        <small>
+          {data.model.name} · {data.model.version} ·{" "}
+          {Math.round(data.inference_ms)} ms
+          <br />
+          {data.threshold == null
+            ? "Chưa có ngưỡng"
+            : "Ngưỡng " + percent(data.threshold)}{" "}
+          · {uncertain ? "Cần kiểm tra" : "Đạt ngưỡng gợi ý"}
+        </small>
+      </details>
+    </div>
+  );
+}
+
+function Result({ data, photo, review, reset, capture }) {
+  const { data: guide } = useLoad("/diseases");
+  const zoom = useRef(null);
+  const uncertain = data.prediction_status === "UNCERTAIN";
+  const top = [...CLASS_NAMES]
+    .sort((a, b) => data.probabilities[b] - data.probabilities[a])
+    .slice(0, 2);
+  return (
+    <section className="result-screen split">
+      <div className="stack">
+        <div
+          className={
+            "detection-card " + (uncertain ? "unsure" : "healthy-card")
+          }
+        >
+          <button
+            aria-label="Phóng to ảnh"
+            onClick={() => zoom.current.showModal()}
+          >
+            <img src={photo} alt="Lá đã phân tích" />
+          </button>
+          <div>
+            <span className="disease-label">
+              {uncertain ? "Chưa chắc chắn" : "AI gợi ý"}
+            </span>
+            <h2>{title(top[0])}</h2>
+            <p>{percent(data.confidence)}</p>
+          </div>
+        </div>
+        <p>
+          {uncertain ? "Nên chụp lại lá hoặc chọn chưa xác định. " : ""}AI chỉ
+          so sánh bốn lớp. Điểm cao không xác nhận ảnh là lá cà chua hay kết
+          luận bệnh.
+        </p>
+        <button className="button primary" onClick={review}>
+          Kiểm tra và lưu <ArrowRight />
+        </button>
+        <div className="row">
+          <button className="link" onClick={capture}>
+            <Camera size={18} />
+            Chụp lại
+          </button>
+          <button className="link" onClick={reset}>
+            Chọn ảnh khác
+          </button>
+        </div>
+      </div>
+      <div className="stack">
+        <Scores data={data} />
+        <h2>Đối chiếu với lá thật</h2>
+        {top.map((k, i) => {
+          const g = guide?.find((v) => v.label === k);
+          return (
+            g && (
+              <details className="care" key={k} open={!i}>
+                <summary>
+                  {g.title} · {g.label}
+                </summary>
+                <p>{g.signs}</p>
+                <p>{g.care}</p>
+              </details>
+            )
+          );
+        })}
+      </div>
+      <dialog ref={zoom}>
+        <img src={photo} alt="Lá phóng to" />
+        <button className="link" onClick={() => zoom.current.close()}>
+          Đóng
+        </button>
+      </dialog>
+    </section>
+  );
+}
 export default function App() {
-  const [screen, setScreen] = useState('upload');
-  const [file, setFile] = useState(null);
-  const [photo, setPhoto] = useState('');
-  const [result, setResult] = useState(null);
-  const [error, setError] = useState('');
-  const [dialog, setDialog] = useState(null);
-  const upload = useRef(null);
-  const camera = useRef(null);
-  const controller = useRef(null);
-  const requestId = useRef(0);
-  const main = useRef(null);
-
+  const [screen, setScreen] = useState("upload"),
+    [file, setFile] = useState(null),
+    [photo, setPhoto] = useState(""),
+    [result, setResult] = useState(null),
+    [error, setError] = useState(""),
+    [plant, setPlant] = useState(""),
+    [revision, setRevision] = useState(0);
+  const upload = useRef(),
+    camera = useCamera(),
+    job = useAnalysis(),
+    [valid, ready] = useState(false),
+    main = useRef();
   useEffect(() => {
-    if (!file) { setPhoto(''); return; }
+    if (!file) {
+      setPhoto("");
+      return;
+    }
     const url = URL.createObjectURL(file);
     setPhoto(url);
     return () => URL.revokeObjectURL(url);
   }, [file]);
-  useEffect(() => { main.current?.focus(); window.scrollTo(0, 0); }, [screen]);
-  useEffect(() => () => controller.current?.abort(), []);
-
-  function cancel() { requestId.current += 1; controller.current?.abort(); }
-  function reset() { cancel(); setFile(null); setResult(null); setError(''); setScreen('upload'); }
-  function select(event) {
-    const chosen = event.target.files?.[0];
-    event.target.value = '';
-    if (!chosen) return;
-    try { validateFile(chosen); cancel(); setFile(chosen); setResult(null); setError(''); setScreen('preview'); }
-    catch (err) { setError(err.message); }
+  useEffect(() => {
+    main.current.focus();
+    window.scrollTo(0, 0);
+  }, [screen, revision, !!camera.view]);
+  function cancel() {
+    job.cancel();
+    camera.close();
   }
-  async function analyze() {
-    if (!file) return;
+  function go(page, id = "") {
     cancel();
-    const id = requestId.current;
-    const active = new AbortController();
-    controller.current = active;
-    setError(''); setScreen('analyzing');
-    const timeout = setTimeout(() => active.abort('timeout'), 120000);
+    setError("");
+    setScreen(page);
+    setResult(null);
+    setFile(null);
+    setPlant(id);
+    setRevision((v) => v + 1);
+  }
+  function choose(event) {
+    const f = event.target.files[0];
+    event.target.value = "";
+    useFile(f);
+  }
+  function useFile(f) {
+    if (!f) return;
+    ready(false);
     try {
-      const prediction = await predict(file, active.signal);
-      if (id === requestId.current) { setResult(prediction); setScreen('result'); }
-    } catch (err) {
-      if (id === requestId.current) setError(active.signal.aborted ? 'The request timed out. The free server may be starting; please try again.' : err.message);
-    } finally { clearTimeout(timeout); }
+      validateFile(f);
+      cancel();
+      setError("");
+      setResult(null);
+      setFile(f);
+      setScreen("preview");
+    } catch (e) {
+      go("upload");
+      setError(e.message);
+    }
   }
-  async function share() {
-    if (!navigator.share || !result) return;
-    try { await navigator.share({ title: 'TomatoCare', text: `${result.predicted_class}: ${(result.confidence * 100).toFixed(1)}% model confidence. Educational support, not a confirmed diagnosis.` }); }
-    catch (err) { if (err.name !== 'AbortError') setError('Sharing was unavailable. Please try again.'); }
+  function analyze() {
+    setError("");
+    setScreen("preview");
+    job.run(
+      (signal) => predict(file, signal),
+      (d) => {
+        setResult(d);
+        setScreen("result");
+      },
+      (e) => {
+        if (e.fileError) {
+          go("upload", plant);
+          setError(e.message + " Hãy chọn lại ảnh.");
+        } else {
+          setScreen("fallback");
+          setError(e.message);
+        }
+      },
+    );
   }
-  const disease = result ? DISEASES[result.predicted_class] : null;
+  function capture() {
+    job.cancel();
+    camera.open();
+  }
+  const navKey = nav.some(([key]) => key === screen) ? screen : "upload";
+  return (
+    <div className={"app-shell screen-" + screen}>
+      <input
+        ref={upload}
+        type="file"
+        accept="image/jpeg,image/png"
+        aria-label="Ảnh từ máy"
+        onChange={choose}
+        hidden
+      />
 
-  return <div className={`app-shell screen-${screen}`}>
-    <input ref={upload} type="file" accept="image/jpeg,image/png" aria-label="Upload leaf image" onChange={select} hidden />
-    <input ref={camera} type="file" accept="image/jpeg,image/png" capture="environment" aria-label="Take leaf photo" onChange={select} hidden />
-    {screen !== 'analyzing' && <header className="app-header">
-      {screen === 'upload' ? <><div className="brand"><span className="brand-icon"><LeafMark /></span>TomatoCare</div><button className="icon-button" aria-label="About TomatoCare" onClick={() => setDialog('about')}><Menu size={21} /></button></> :
-        <><button className="icon-button" aria-label="Back" onClick={() => screen === 'result' ? setScreen('preview') : reset()}><ArrowLeft size={23} /></button><h1>{screen === 'preview' ? 'Preview Image' : 'Result'}</h1>{screen === 'result' && navigator.share ? <button className="icon-button" aria-label="Share result" onClick={share}><Share2 size={20}/></button> : <span className="header-spacer"/>}</>}
-    </header>}
-    <main ref={main} tabIndex={-1}>
-      {screen === 'upload' && <section className="upload-screen">
-        <h1>Tomato Leaf<br/>Disease Recognition</h1>
-        <p className="intro">Upload or capture a photo of a tomato<br className="wide-break"/> leaf to identify the disease and get<br className="wide-break"/> care recommendations.</p>
-        <LeafIllustration />
-        <div className="actions"><button className="button primary" onClick={() => upload.current.click()}><ImageIcon size={24}/>Upload Image</button><button className="button secondary" onClick={() => camera.current.click()}><Camera size={25}/>Take Photo</button></div>
-        <div className="support-card"><Info size={24}/><div><p>Supported format</p><small>JPG, PNG (max 10 MB)</small></div></div>
-        <LeafIllustration decorative />
-      </section>}
-      {screen === 'preview' && <section className="preview-screen">
-        <img className="preview-image" src={photo} alt="Your selected tomato leaf"/>
-        <div className="quality-card"><h2>Image looks good?</h2><p className="quality-note">Before analyzing, please check:</p><ul>{['Leaf is clear and in focus', 'Main part of the leaf is visible', 'Good lighting condition'].map(text => <li key={text}><span className="check-icon"><Check size={14}/></span>{text}</li>)}</ul></div>
-        <div className="actions preview-actions"><button className="button primary" onClick={analyze}>Analyze Image<ArrowRight size={18}/></button><button className="button secondary" onClick={() => upload.current.click()}>Choose Another Image</button></div>
-      </section>}
-      {screen === 'analyzing' && <section className="analyzing-screen">
-        <LeafMark className="analyzing-leaf"/><h1>Analyzing Image</h1>
-        <div className={`scan-frame ${error ? 'scan-paused' : ''}`}><img src={photo} alt="Leaf being analyzed"/><div className="scan-grid"/>{!error && <div className="scan-line"/>}<i className="corner tl"/><i className="corner tr"/><i className="corner bl"/><i className="corner br"/></div>
-        <h2>{error ? 'Analysis interrupted' : 'Analyzing...'}</h2><p className="intro">Our AI model is identifying the disease<br/>from your tomato leaf image.</p>
-        {!error && <div className="processing" role="status" aria-live="polite"><div className="indeterminate"/><p>Waiting for the prediction service</p><ul className="process-steps"><li className="active-step">Request in progress</li><li>Model analysis and results pending</li></ul><small>Free hosting may need a moment to wake up.</small></div>}
-        <div className="actions"><button className="button secondary" onClick={() => {cancel(); setError(''); setScreen('preview');}}>Back to Preview</button></div>
-      </section>}
-      {screen === 'result' && result && <section className="result-screen">
-        <div className={`detection-card ${result.predicted_class === 'Healthy' ? 'healthy-card' : ''}`}><img src={photo} alt="Analyzed tomato leaf"/><div><span className="disease-label">{result.predicted_class === 'Healthy' ? 'Model Prediction' : 'Detected Disease'}</span><h2>{result.predicted_class}</h2><p>Confidence: {(result.confidence * 100).toFixed(1)}%</p></div></div>
-        <div className="predictions-card"><h2>All Predictions</h2><ul>{[...CLASS_NAMES].sort((a,b) => result.probabilities[b] - result.probabilities[a]).map((name, i) => <li key={name}><span>{name}</span><div className="probability-track" role="meter" aria-label={`${name} probability`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={result.probabilities[name] * 100}><span className={`probability-fill color-${i}`} style={{width: `${result.probabilities[name] * 100}%`}}/></div><span className="probability-value">{(result.probabilities[name] * 100).toFixed(1)}%</span></li>)}</ul></div>
-        <div className="recommendations-card"><h2><LeafMark/>Recommendations</h2><ul>{disease.recommendations.map(text => <li key={text}>{text}</li>)}</ul></div>
-        <p className="result-note">Model guidance, not a confirmed diagnosis.</p>
-        <div className="actions"><button className="button primary" onClick={reset}><CirclePlus size={21}/>Analyze Another Image</button><button className="button secondary info-button" onClick={() => setDialog('disease')}><BookOpen size={22}/>View Disease Information</button></div>
-      </section>}
-      {error && <div className="error-card" role="alert"><p>{error}</p>{screen === 'analyzing' && <button className="button primary" onClick={analyze}>Try Again</button>}<button className="dismiss-error" onClick={() => setError('')} aria-label="Dismiss error" hidden={screen === 'analyzing'}><X size={16}/></button></div>}
-    </main>
-    {dialog && <InfoDialog title={dialog === 'disease' ? disease.title : 'About TomatoCare'} onClose={() => setDialog(null)}>
-      {dialog === 'disease' ? <><p>{disease.description}</p><ul>{disease.recommendations.map(text => <li key={text}>{text}</li>)}</ul><p>Supported classes: Healthy, Early Blight, Late Blight and Leaf Mold. Other diseases are outside this model’s scope.</p></> : <><p>TomatoCare uses the UniRepLKNet-A baseline to support tomato leaf care. DINOv3 integration is planned for a later phase.</p><p>Photos are sent to the prediction service for processing and are not stored permanently. AI analysis requires Internet; installing the app does not enable offline inference.</p><p>Confidence is a model probability, not diagnostic certainty. Consult a local plant specialist when needed.</p></>}
-    </InfoDialog>}
-  </div>;
-}
-
-function InfoDialog({title, children, onClose}) {
-  const ref = useRef(null);
-  useEffect(() => { ref.current.showModal(); return () => ref.current?.close(); }, []);
-  return <dialog ref={ref} className="info-dialog" aria-labelledby="information-title" onCancel={onClose}><div className="dialog-title"><h2 id="information-title">{title}</h2><button className="icon-button" onClick={onClose} aria-label="Close information"><X/></button></div>{children}<button className="button primary" onClick={onClose}>Close</button></dialog>;
+      <header className="app-header">
+        <button className="brand" onClick={() => go("upload")}>
+          <span className="brand-icon">
+            <LeafMark />
+          </span>
+          TomatoCare
+        </button>
+        <nav>
+          {nav.map(([key, label, Icon]) => (
+            <button
+              key={key}
+              aria-current={navKey === key ? "page" : undefined}
+              onClick={() => go(key)}
+            >
+              <Icon size={19} />
+              {label}
+            </button>
+          ))}
+        </nav>
+      </header>
+      <main tabIndex={-1} ref={main}>
+        {camera.view ? (
+          <CameraPanel
+            camera={camera}
+            choose={() => upload.current.click()}
+            useFile={useFile}
+          />
+        ) : (
+          <>
+            {screen === "upload" && (
+              <section className="upload-screen">
+                <div className="hero-copy">
+                  <h1>
+                    Nhận diện bệnh
+                    <br />
+                    trên lá cà chua
+                  </h1>
+                  <p className="intro">
+                    Chọn ảnh một lá cà chua để xem gợi ý từ AI và cách chăm sóc
+                    phù hợp.
+                  </p>
+                </div>
+                <div className="art">
+                  <LeafIllustration />
+                </div>
+                <div className="actions">
+                  <button
+                    className="button primary"
+                    onClick={() => upload.current.click()}
+                  >
+                    <ImageIcon />
+                    Tải ảnh lên
+                  </button>
+                  <button className="button secondary" onClick={capture}>
+                    <Camera />
+                    Chụp ảnh
+                  </button>
+                  {error && <p role="alert">{error}</p>}
+                  <div className="support-card">
+                    <ShieldCheck />
+                    <div>
+                      <p>JPG hoặc PNG · Tối đa 10 MiB, 20 MP</p>
+                      <small>Ảnh chỉ được lưu khi bạn xác nhận.</small>
+                    </div>
+                  </div>
+                </div>
+                <LeafIllustration decorative />
+              </section>
+            )}
+            {screen === "preview" && (
+              <section className="split preview">
+                <Frame
+                  key={photo}
+                  src={photo || undefined}
+                  job={job}
+                  onError={() => {
+                    if (photo) {
+                      go("upload", plant);
+                      setError("Không đọc được ảnh. Hãy chọn lại.");
+                    }
+                  }}
+                  onLoad={(e) => {
+                    if (
+                      e.target.naturalWidth * e.target.naturalHeight >
+                      20000000
+                    ) {
+                      go("upload", plant);
+                      setError("Ảnh vượt 20 MP. Chọn ảnh nhỏ hơn.");
+                    } else ready(true);
+                  }}
+                />
+                <div className="stack">
+                  {job.phase ? (
+                    <Progress job={job} />
+                  ) : (
+                    <>
+                      <h1>Xem trước ảnh</h1>
+                      <div className="quality-card">
+                        <h2>Kiểm tra trước khi phân tích</h2>
+                        <ul>
+                          {[
+                            "Chỉ một lá cà chua trong khung hình",
+                            "Bề mặt lá rõ nét, không bị che",
+                            "Ánh sáng đều, không bị chói",
+                          ].map((t) => (
+                            <li key={t}>{t}</li>
+                          ))}
+                        </ul>
+                      </div>
+                      <button
+                        className="button primary"
+                        disabled={!valid}
+                        onClick={analyze}
+                      >
+                        Phân tích ảnh <ArrowRight size={19} />
+                      </button>
+                    </>
+                  )}
+                  <button
+                    className="button secondary"
+                    onClick={() => upload.current.click()}
+                  >
+                    Chọn ảnh khác
+                  </button>
+                  <button className="link" onClick={capture}>
+                    Chụp lại
+                  </button>
+                </div>
+              </section>
+            )}
+            {screen === "result" && (
+              <Result
+                data={result}
+                photo={photo}
+                review={() => setScreen("review")}
+                reset={() => upload.current.click()}
+                capture={capture}
+              />
+            )}
+            {screen === "fallback" && (
+              <section className="panel narrow stack">
+                <h1>Chưa thể phân tích</h1>
+                <p role="alert">{error}</p>
+                <p>
+                  Bạn có thể tự ghi nhận tình trạng lá nếu dịch vụ lưu vẫn hoạt
+                  động. Bản ghi tay không có điểm AI.
+                </p>
+                <button className="button primary" onClick={analyze}>
+                  <RefreshCw />
+                  Thử lại
+                </button>
+                <button
+                  className="button secondary"
+                  onClick={() => setScreen("review")}
+                >
+                  Ghi tay
+                </button>
+                <button className="link" onClick={() => go("upload")}>
+                  Hủy
+                </button>
+              </section>
+            )}
+            {screen === "review" && (
+              <Review
+                ai={result}
+                photo={photo}
+                plant={plant}
+                cancel={() => setScreen(result ? "result" : "fallback")}
+                submit={async (values) => {
+                  const f = new FormData();
+                  f.set("file", file);
+                  f.set("confirmed", "true");
+                  if (result) {
+                    if (!result.ticket)
+                      throw Error("Thiếu mã đối chiếu. Hãy phân tích lại.");
+                    f.set("ticket", result.ticket);
+                  }
+                  Object.entries(values).forEach(([k, v]) => {
+                    if (v) f.set(k, v);
+                  });
+                  await api("/predictions", "POST", f);
+                  go("history", values.plant_id);
+                }}
+              />
+            )}
+            {["history", "plants"].includes(screen) && (
+              <Garden key={revision} screen={screen} plant={plant} go={go} />
+            )}
+            {screen === "library" && <Library />}
+          </>
+        )}{" "}
+      </main>
+    </div>
+  );
 }

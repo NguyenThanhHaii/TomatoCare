@@ -1,0 +1,12 @@
+TomatoCare · Hình minh họa dùng cho học tập phi thương mại
+Bốn ảnh RGB gốc từ PlantVillage, tập Train của bộ D1 TomatoCare. Sao chép nguyên ảnh, chỉ đổi tên.
+Healthy.jpg ← 000146ff-92a4-4db6-90ad-8fce2ae4fddd___GH_HL Leaf 259.1.JPG
+Early_Blight.jpg ← 0012b9d2-2130-4a06-a834-b1f3af34f57e___RS_Erly.B 8389.JPG
+Late_Blight.jpg ← 0003faa8-4b27-4c65-bf42-6d9e352ca1a5___RS_Late.B 4946.JPG
+Leaf_Mold.jpg ← 00694db7-3327-45e0-b4da-a8bb7ab6a4b7___Crnl_L.Mold 6923.JPG
+
+PlantVillage — https://github.com/spMohanty/PlantVillage-Dataset
+Bộ ảnh trên Kaggle do abdallahalidev đăng — https://www.kaggle.com/datasets/abdallahalidev/plantvillage-dataset
+Nghiên cứu của Mohanty, Hughes và Salathé (2016), Using Deep Learning for Image-Based Plant Disease Detection.
+Hồ sơ D1 không ghi tên người chụp từng ảnh. Theo README của D1, nguồn Kaggle công bố giấy phép CC BY-NC-SA 4.0.
+https://creativecommons.org/licenses/by-nc-sa/4.0/

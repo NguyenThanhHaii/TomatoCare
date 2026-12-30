@@ -1,0 +1,25 @@
+@startuml
+actor User
+participant React
+participant FastAPI
+participant Preprocess
+participant M2
+participant Reviews
+User -> React : Chọn và xem trước
+React -> FastAPI : POST /api/v1/predict
+alt Bận / lỗi / quá 25 giây
+FastAPI --> React : 429 hoặc 503
+React --> User : Thử lại, ghi tay (client chờ 30 giây)
+else Tệp lỗi
+FastAPI --> React : 413/415/422, chọn lại
+else Hợp lệ
+FastAPI -> Preprocess : EXIF, RGB, bilinear 224², normalize
+Preprocess --> FastAPI : float32 NCHW
+FastAPI -> M2 : CPU ONNX image
+M2 -> M2 : softmax(logits/T) float64
+M2 --> FastAPI : 4 điểm, version, OK nếu tau khác null và max >= tau
+FastAPI -> Reviews : phiên, hash ảnh, gợi ý, hạn
+FastAPI --> React : Envelope V2 và X-Review-Token
+React --> User : Đối chiếu dấu hiệu
+end
+@enduml

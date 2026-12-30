@@ -284,6 +284,7 @@ class Repo:
                 self.db.rollback()
 
     def get(self, model, id):
+        # Bản ghi riêng chỉ thuộc phiên tạo ra nó, kể cả khi truy vấn trực tiếp bằng ID.
         obj = self.db.get(model, id)
         if not obj or getattr(obj, "owner", self.sid) != self.sid:
             raise HTTPException(404)
@@ -493,6 +494,7 @@ def routes(app, reviews):
             )
         r.db.flush()
         try:
+            # DB và kho ảnh không chung giao dịch. Nếu lưu lỗi, thử xóa ảnh bù.
             r.files.access("POST", record.id, buf.getvalue())
             r.db.commit()
         except Exception:

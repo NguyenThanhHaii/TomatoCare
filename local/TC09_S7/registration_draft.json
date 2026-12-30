@@ -1,0 +1,48 @@
+{
+  "runs": {
+    "D1": [
+      "B01",
+      "B02",
+      "B03",
+      "B04",
+      "B05",
+      "B06",
+      "B07",
+      "B08",
+      "B09",
+      "B10",
+      "ULP",
+      "M0",
+      "M1",
+      "M2",
+      "M3"
+    ],
+    "D2": [
+      "M2",
+      "B08"
+    ],
+    "D3": [
+      "M2"
+    ]
+  },
+  "hashes": {
+    "B01": "3184b1bb566ad1dbccf48ed571fcfcb3b82016465e18ceb5b6dc1a4664c73d15",
+    "B02": "eee18568710067b672deadd36149f02a86668824a275821c2f9401ed4705c2d3",
+    "B03": "063f01f7674329c5baa1f55f89c6e3eeb2e1cd537a544c572c05ffc0d938060e",
+    "B04": "e94da215c0641872c65e578bf4d60f8cd820e2e058bd59ffd6a89e091788a860",
+    "B05": "176de2549ef1ac04de0286b52b3e1e6a4bb72fb058ec900c1db7f2e1f3192c05",
+    "B06": "03d11c78393e0118822cf2512ff2c0bb4f67f9f036e33822894c68d9e0e405d1",
+    "B07": "2f428cfe9507ba36f5852950af191a31c6f30f1c458f21ea492b242763d77ecb",
+    "B08": "26eee7f84112bacf116e904974f6da8138e6f63a70260f8328bfbae7d6277f50",
+    "B09": "e59564027d65c01a05779ab3ae0e65212e5dd030a358da37b9f6c3f5212ab119",
+    "B10": "977c35ef45a8143306876e8e72db267404353e3a1854102d18a4a084ce1c0c92",
+    "ULP": "5ad681626c2b7e0d36a35d4df8284b94f27505f554701ea03a50b86ccedf0cbe",
+    "M0": "5964e7c4ed4828468f6140dd914834d42220226a7f7c661fdbca951017b3b159",
+    "M1": "76701deb271c11821644c93c40a4aa0a7e95f21a14fdd47f07530aa695b8e0cd",
+    "M2": "fbb1438ff5dab2f9d7bf787bb832c8949a9843111cc692c4f320073c11707a48",
+    "M3": "3725e3ac7a5e189bc2ba369e165300455ea9bbe5e713383a4ffbd20dc2a6503c"
+  },
+  "contract_sha256": "03900c4d97e25df46c7e654db5bf010d2e3255eb25241826f1e5949fc3ad3f55",
+  "b08_backbone": "a639ec97d7c33b07ae66f0b5fb7d0192f95a3b11b7576c66c0126c2a727c4395",
+  "model": "m2-a763909c359c"
+}

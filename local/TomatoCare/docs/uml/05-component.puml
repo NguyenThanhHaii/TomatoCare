@@ -1,0 +1,15 @@
+@startuml
+[React] --> [FastAPI]
+[FastAPI] --> [ModelService M2]
+[ModelService M2] --> [Preprocess]
+[ModelService M2] --> [ONNX CPU]
+[ModelService M2] --> [Policy]
+[React] --> [FallbackRule]
+[FastAPI] --> [Reviews]
+[FastAPI] --> [Repo]
+[Repo] --> [Storage]
+[Repo] --> [SQLAlchemy]
+[FastAPI] --> [Lab JSON]
+[Dataset Validation] --> [build_lab]
+[build_lab] --> [Lab JSON]
+@enduml

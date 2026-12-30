@@ -1,0 +1,25 @@
+@startuml
+start
+:Chọn hoặc chụp;
+while (Tệp không hợp lệ?) is (Có)
+:Chọn lại;
+endwhile (Không)
+:Xem trước;
+:Gửi ảnh;
+if (Có kết quả?) then (Có)
+if (Có ngưỡng và điểm đạt?) then (Có)
+:OK;
+else (Không)
+:UNCERTAIN, đề nghị chụp lại;
+endif
+:Đồng ý, sửa hoặc chưa xác định;
+else (429/503/timeout)
+:Thử lại hoặc ghi tay;
+endif
+if (Người dùng xác nhận?) then (Có)
+:Đối chiếu, lưu và mở lịch sử;
+else (Hủy)
+:Bỏ ảnh;
+endif
+stop
+@enduml

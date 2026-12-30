@@ -18,3 +18,14 @@
 research_local/
 backend/lab*
 frontend/src/Lab*
+**/*.db
+**/*.sqlite*
+**/*.pt
+**/*.pth
+**/*.log
+.git
+local/
+experiments/
+tests/
+docs/
+.github/

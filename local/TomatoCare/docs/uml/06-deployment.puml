@@ -1,0 +1,23 @@
+@startuml
+node Browser
+node "Docker Desktop" {
+  node "FastAPI, 1 worker" as API
+  database SQLite
+  folder "Private volume" as Photos
+  file "M2 + policy read only" as Weights
+}
+Browser --> API : HTTP 127.0.0.1:8012
+API --> SQLite
+API --> Photos
+API --> Weights
+cloud "Render dự kiến" {
+ node "Docker / PORT" as Hosted
+}
+cloud "Supabase dự kiến" {
+ database PostgreSQL
+ folder "2 private buckets" as Buckets
+}
+Browser ..> Hosted : HTTPS 443
+Hosted ..> PostgreSQL : TLS
+Hosted ..> Buckets : HTTPS 443
+@enduml

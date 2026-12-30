@@ -1,0 +1,21 @@
+@startuml
+left to right direction
+actor "Người trồng" as User
+rectangle TomatoCare {
+ (UC01 Phân tích ảnh) as Predict
+ (UC02 Kiểm tra và lưu) as Save
+ (UC03 Tra cứu bệnh) as Guide
+ (UC04 Quản lý cây và lịch sử) as History
+ (UC05 Đối chiếu thí nghiệm) as Lab
+ (Xác minh phiên) as Verify
+ (Ghi tay) as Manual
+}
+User --> Predict
+User --> Save
+User --> Guide
+User --> History
+User --> Lab
+Save ..> Verify : <<include>>
+History ..> Verify : <<include>>
+Manual ..> Save : <<extend>>\nAI gián đoạn
+@enduml

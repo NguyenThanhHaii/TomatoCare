@@ -1,0 +1,13 @@
+@startuml
+title AS-IS giả định, chưa có khảo sát
+start
+:Quan sát dấu hiệu;
+:Chụp và lưu vào máy;
+:Tìm hình trong tài liệu;
+if (Chưa phân biệt được?) then (Có)
+:Hỏi người có kinh nghiệm;
+endif
+:Ghi nhớ tình trạng;
+:Tìm lại ảnh cũ bằng ngày;
+stop
+@enduml

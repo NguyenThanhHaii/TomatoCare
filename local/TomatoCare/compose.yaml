@@ -1,0 +1,31 @@
+name: tomatocare-m2
+services:
+  app:
+    image: ${TC_IMAGE:-tomatocare-m2:ui05}
+    pull_policy: never
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    ports:
+      - "127.0.0.1:${LOCAL_PORT:-8012}:8000"
+    volumes:
+      - type: bind
+        source: ${M2_FILE:-../TC09_U/M2/candidate.onnx}
+        target: /models/candidate.onnx
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${M2_POLICY:-../TC09/work/policy.json}
+        target: /models/policy.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - garden:/state
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health',timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+volumes:
+  garden:

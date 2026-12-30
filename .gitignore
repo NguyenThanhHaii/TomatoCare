@@ -237,3 +237,14 @@ __marimo__/
 *.onnx
 .env.*
 !.env.example
+*.sqlite*
+*.db
+*.log
+**/photos/
+**/.env*
+!**/.env.example
+.ui05_weights/
+**/tc09_local/
+**/TC09_B/
+**/TC09_U/
+*.zip

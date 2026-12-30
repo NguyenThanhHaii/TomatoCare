@@ -79,10 +79,12 @@ def read_photo(file):
 
 
 def decision(score, tau):
+    # So sánh trước khi làm tròn. UNCERTAIN yêu cầu người dùng xem lại.
     return "OK" if tau is not None and score >= tau else "UNCERTAIN"
 
 
 def preprocess(image):
+    # Resize và chuẩn hóa như lúc học. ONNX nhận tensor RGB theo thứ tự NCHW.
     cfg = CONTRACT["preprocessing"]
     x = (
         np.asarray(
@@ -138,9 +140,11 @@ class M2:
 
     def predict(self, image):
         start = perf_counter()
+        # ONNX chỉ trả logits, giữ chính sách tin cậy bên ngoài đồ thị.
         z = self.session.run(["logits"], {"image": preprocess(image)})[0]
         if z.shape != (1, 4) or not np.isfinite(z).all():
             raise ValueError("Invalid output")
+        # Chia cho T đúng một lần, trừ cực đại để softmax ổn định.
         v = z[0].astype(np.float64) / self.info["temperature"]
         p = np.exp(v - v.max())
         p /= p.sum()

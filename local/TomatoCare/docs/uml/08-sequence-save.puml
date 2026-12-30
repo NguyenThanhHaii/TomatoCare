@@ -1,0 +1,24 @@
+@startuml
+actor User
+participant React
+participant FastAPI
+participant Reviews
+participant Repo
+database DB
+participant Storage
+User -> React : Xác nhận
+React -> FastAPI : POST predictions, ảnh, cây, action, ticket
+opt Có gợi ý AI
+FastAPI -> Reviews : Kiểm tra phiên, TTL, hash ảnh, phiên bản
+Reviews --> FastAPI : Điểm gốc hoặc 409
+end
+FastAPI -> Repo : Kiểm tra cây thuộc phiên
+Repo -> DB : Flush bản ghi, điểm và phản hồi
+Repo -> Storage : Ghi JPEG riêng
+Repo -> DB : Commit
+FastAPI --> React : 201 + Location
+React -> FastAPI : GET predictions
+FastAPI -> Repo : Lọc theo phiên
+Repo --> FastAPI : Danh sách
+FastAPI --> React : PageMeta
+@enduml

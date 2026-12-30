@@ -40,6 +40,7 @@ class Reviews:
         self.items = OrderedDict()
 
     def issue(self, sid, raw, result):
+        # Ràng buộc kết quả với phiên và băm ảnh, không giữ ảnh khi chờ xác nhận.
         key = secrets.token_urlsafe(32)
         with self.lock:
             self.items[key] = (

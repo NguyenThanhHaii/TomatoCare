@@ -1,0 +1,22 @@
+@startuml
+class Owner
+class Plant
+class Record
+class Feedback
+class Score
+class Version
+class Disease
+Owner "1" -- "0..*" Plant
+Owner "1" -- "0..*" Record
+Plant "0..1" -- "0..*" Record
+Record "1" *-- "1..*" Feedback
+Record "1" *-- "0..4" Score
+Version "0..1" -- "0..*" Record
+Disease "1" -- "0..*" Score
+Disease "0..1" -- "0..*" Feedback
+Disease "0..1" -- "0..*" Record : AI gốc
+note right of Score
+Bốn điểm cho AI
+Không có điểm cho ghi tay
+end note
+@enduml

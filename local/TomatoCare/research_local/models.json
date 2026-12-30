@@ -1,0 +1,111 @@
+{
+  "split_sha256": "f3ecd9f4ca031aa9dcb9e79e0d3e2b0dab056d92e87f59efa54482aa9252e9de",
+  "labels": [
+    "Healthy",
+    "Early Blight",
+    "Late Blight",
+    "Leaf Mold"
+  ],
+  "models": [
+    {
+      "run_id": "B01",
+      "arch": "resnet18",
+      "weights": "ResNet18_Weights.IMAGENET1K_V1",
+      "head_sha256": "3184b1bb566ad1dbccf48ed571fcfcb3b82016465e18ceb5b6dc1a4664c73d15",
+      "trainable": 2052,
+      "backbone_params": 11176512,
+      "in_features": 512,
+      "extractor": "fc_identity"
+    },
+    {
+      "run_id": "B02",
+      "arch": "resnet34",
+      "weights": "ResNet34_Weights.IMAGENET1K_V1",
+      "head_sha256": "eee18568710067b672deadd36149f02a86668824a275821c2f9401ed4705c2d3",
+      "trainable": 2052,
+      "backbone_params": 21284672,
+      "in_features": 512,
+      "extractor": "fc_identity"
+    },
+    {
+      "run_id": "B03",
+      "arch": "resnet50",
+      "weights": "ResNet50_Weights.IMAGENET1K_V2",
+      "head_sha256": "063f01f7674329c5baa1f55f89c6e3eeb2e1cd537a544c572c05ffc0d938060e",
+      "trainable": 8196,
+      "backbone_params": 23508032,
+      "in_features": 2048,
+      "extractor": "fc_identity"
+    },
+    {
+      "run_id": "B04",
+      "arch": "mobilenet_v2",
+      "weights": "MobileNet_V2_Weights.IMAGENET1K_V2",
+      "head_sha256": "e94da215c0641872c65e578bf4d60f8cd820e2e058bd59ffd6a89e091788a860",
+      "trainable": 5124,
+      "backbone_params": 2223872,
+      "in_features": 1280,
+      "extractor": "classifier_identity"
+    },
+    {
+      "run_id": "B05",
+      "arch": "mobilenet_v3_small",
+      "weights": "MobileNet_V3_Small_Weights.IMAGENET1K_V1",
+      "head_sha256": "176de2549ef1ac04de0286b52b3e1e6a4bb72fb058ec900c1db7f2e1f3192c05",
+      "trainable": 2308,
+      "backbone_params": 927008,
+      "in_features": 576,
+      "extractor": "classifier_identity"
+    },
+    {
+      "run_id": "B06",
+      "arch": "shufflenet_v2_x1_0",
+      "weights": "ShuffleNet_V2_X1_0_Weights.IMAGENET1K_V1",
+      "head_sha256": "03d11c78393e0118822cf2512ff2c0bb4f67f9f036e33822894c68d9e0e405d1",
+      "trainable": 4100,
+      "backbone_params": 1253604,
+      "in_features": 1024,
+      "extractor": "fc_identity"
+    },
+    {
+      "run_id": "B07",
+      "arch": "efficientnet_b0",
+      "weights": "EfficientNet_B0_Weights.IMAGENET1K_V1",
+      "head_sha256": "2f428cfe9507ba36f5852950af191a31c6f30f1c458f21ea492b242763d77ecb",
+      "trainable": 5124,
+      "backbone_params": 4007548,
+      "in_features": 1280,
+      "extractor": "classifier_identity"
+    },
+    {
+      "run_id": "B08",
+      "arch": "densenet121",
+      "weights": "DenseNet121_Weights.IMAGENET1K_V1",
+      "head_sha256": "26eee7f84112bacf116e904974f6da8138e6f63a70260f8328bfbae7d6277f50",
+      "trainable": 4100,
+      "backbone_params": 6953856,
+      "in_features": 1024,
+      "extractor": "classifier_identity"
+    },
+    {
+      "run_id": "B09",
+      "arch": "regnet_x_400mf",
+      "weights": "RegNet_X_400MF_Weights.IMAGENET1K_V2",
+      "head_sha256": "e59564027d65c01a05779ab3ae0e65212e5dd030a358da37b9f6c3f5212ab119",
+      "trainable": 1604,
+      "backbone_params": 5094976,
+      "in_features": 400,
+      "extractor": "fc_identity"
+    },
+    {
+      "run_id": "B10",
+      "arch": "squeezenet1_1",
+      "weights": "SqueezeNet1_1_Weights.IMAGENET1K_V1",
+      "head_sha256": "977c35ef45a8143306876e8e72db267404353e3a1854102d18a4a084ce1c0c92",
+      "trainable": 2052,
+      "backbone_params": 722496,
+      "in_features": 512,
+      "extractor": "features_avgpool_flatten"
+    }
+  ]
+}

@@ -80,6 +80,7 @@ def create_app(predictor_factory=M2):
         except Exception:
             admission.release()
             raise HTTPException(503) from None
+        # HTTP có thể hết hạn trước tác vụ CPU, chỉ nhả khóa khi tác vụ kết thúc.
         task.add_done_callback(lambda _: admission.release())
         try:
             result = await asyncio.wait_for(
